@@ -66,7 +66,7 @@
     input[type="range"] { width: 100%; accent-color: var(--accent); }
     .toast {
       text-align: center; font-size: 12px; color: var(--muted); min-height: 16px;
-      word-break: break-word;
+      word-break: break-word; line-height: 1.4;
     }
   </style>
 </head>
@@ -158,6 +158,17 @@
       toast.textContent = msg;
     }
 
+    function formatError(err) {
+      if (err === undefined || err === null) return 'eroare goala';
+      if (typeof err === 'string') return err;
+      if (err.message) return err.message;
+      try {
+        return JSON.stringify(err);
+      } catch (_) {
+        return String(err);
+      }
+    }
+
     function updateUIState(connected) {
       statusDot.classList.toggle('connected', connected);
       statusText.textContent = connected ? 'Conectat' : 'Deconectat';
@@ -175,9 +186,12 @@
       }
       try {
         const encoder = new TextEncoder();
-        await configChar.writeValueWithoutResponse
-          ? await configChar.writeValueWithoutResponse(encoder.encode(cmd))
-          : await configChar.writeValue(encoder.encode(cmd));
+        const data = encoder.encode(cmd);
+        if (configChar.writeValueWithoutResponse) {
+          await configChar.writeValueWithoutResponse(data);
+        } else {
+          await configChar.writeValue(data);
+        }
         setToast('Salvat pe ceas: ' + cmd);
       } catch (e) {
         try {
@@ -185,7 +199,7 @@
           await configChar.writeValue(encoder.encode(cmd));
           setToast('Salvat pe ceas: ' + cmd);
         } catch (err2) {
-          setToast('Eroare trimitere: ' + err2.message);
+          setToast('Eroare trimitere: ' + formatError(err2));
         }
       }
     }
@@ -195,8 +209,11 @@
         bleDevice.gatt.disconnect();
         return;
       }
+
+      let step = 'initializare';
       try {
-        setToast('Caut ceasul Casio168-HID-V2...');
+        step = 'scanare BLE';
+        setToast('Pas 1: caut ceasul...');
         bleDevice = await navigator.bluetooth.requestDevice({
           filters: [{ services: [SERVICE_UUID] }],
           optionalServices: [SERVICE_UUID]
@@ -208,22 +225,35 @@
           setToast('Ceas deconectat (GATT).');
         });
 
-        setToast('Pas 1: conectare GATT...');
+        step = 'gatt.connect()';
+        setToast('Pas 2: conectare GATT...');
         const server = await bleDevice.gatt.connect();
-        await sleep(500);
+        await sleep(600);
 
-        setToast('Pas 2: caut serviciul...');
-        const service = await server.getPrimaryService(SERVICE_UUID);
+        step = 'getPrimaryService';
+        setToast('Pas 3: caut serviciul...');
+        let service = null;
+        try {
+          service = await server.getPrimaryService(SERVICE_UUID);
+        } catch (svcErr) {
+          // Fallback pentru Bluefy: cautam in lista completa de servicii
+          const services = await server.getPrimaryServices();
+          service = services.find(s => s.uuid.toLowerCase() === SERVICE_UUID.toLowerCase());
+          if (!service) {
+            throw new Error('Serviciul nu e in lista. Servicii gasite: ' + services.map(s => s.uuid).join(', '));
+          }
+        }
+
         await sleep(200);
-
-        setToast('Pas 3: caut caracteristica...');
+        step = 'getCharacteristic';
+        setToast('Pas 4: caut caracteristica...');
         configChar = await service.getCharacteristic(CHAR_UUID);
 
         updateUIState(true);
         setToast('Conectat și gata de comenzi!');
       } catch (e) {
         updateUIState(false);
-        setToast('Eroare la pasul curent: ' + e.message);
+        setToast('Eroare la [' + step + ']: ' + formatError(e));
       }
     });
 
