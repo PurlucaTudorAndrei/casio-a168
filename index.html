@@ -200,9 +200,9 @@
         return;
       }
       try {
-        setToast('Caut Casio168-HID-V2...');
+        setToast('Caut dispozitive BLE...');
         bleDevice = await navigator.bluetooth.requestDevice({
-          filters: [{ name: 'Casio168-HID-V2' }],
+          acceptAllDevices: true,
           optionalServices: [SERVICE_UUID]
         });
         bleDevice.addEventListener('gattserverdisconnected', () => {
