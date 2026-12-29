@@ -175,28 +175,19 @@
       }
       try {
         const encoder = new TextEncoder();
-        await configChar.writeValue(encoder.encode(cmd));
+        await configChar.writeValueWithoutResponse
+          ? await configChar.writeValueWithoutResponse(encoder.encode(cmd))
+          : await configChar.writeValue(encoder.encode(cmd));
         setToast('Salvat pe ceas: ' + cmd);
       } catch (e) {
-        setToast('Eroare trimitere: ' + e.message);
-      }
-    }
-
-    function applyConfigString(str) {
-      // Format: F:0,C:0,H:1,B:200
-      str.split(',').forEach(pair => {
-        const [k, v] = pair.split(':');
-        if (k === 'F') {
-          faceBtns.forEach(b => b.classList.toggle('active', b.dataset.face === v));
-        } else if (k === 'C') {
-          clickSel.value = v;
-        } else if (k === 'H') {
-          holdSel.value = v;
-        } else if (k === 'B') {
-          brightSl.value = v;
-          brightVal.textContent = Math.round((v / 255) * 100) + '%';
+        try {
+          const encoder = new TextEncoder();
+          await configChar.writeValue(encoder.encode(cmd));
+          setToast('Salvat pe ceas: ' + cmd);
+        } catch (err2) {
+          setToast('Eroare trimitere: ' + err2.message);
         }
-      });
+      }
     }
 
     connectBtn.addEventListener('click', async () => {
@@ -214,32 +205,25 @@
         bleDevice.addEventListener('gattserverdisconnected', () => {
           configChar = null;
           updateUIState(false);
-          setToast('Ceas deconectat.');
+          setToast('Ceas deconectat (GATT).');
         });
 
-        setToast('Mă conectez la GATT...');
+        setToast('Pas 1: conectare GATT...');
         const server = await bleDevice.gatt.connect();
-        updateUIState(true);
+        await sleep(500);
 
-        // Pauza scurta pentru stabilizarea conexiunii pe Bluefy/iOS
-        await sleep(300);
-
-        setToast('Caut serviciul de configurare...');
+        setToast('Pas 2: caut serviciul...');
         const service = await server.getPrimaryService(SERVICE_UUID);
+        await sleep(200);
+
+        setToast('Pas 3: caut caracteristica...');
         configChar = await service.getCharacteristic(CHAR_UUID);
 
-        // Citirea initiala e optionala: daca esueaza, tot putem trimite comenzi
-        try {
-          const val = await configChar.readValue();
-          const dec = new TextDecoder().decode(val);
-          applyConfigString(dec);
-          setToast('Sincronizat cu ceasul!');
-        } catch (readErr) {
-          setToast('Conectat! (Fără citire inițială: ' + readErr.message + ')');
-        }
+        updateUIState(true);
+        setToast('Conectat și gata de comenzi!');
       } catch (e) {
         updateUIState(false);
-        setToast('Eroare: ' + e.message);
+        setToast('Eroare la pasul curent: ' + e.message);
       }
     });
 
