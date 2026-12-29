@@ -162,11 +162,7 @@
       if (err === undefined || err === null) return 'eroare goala';
       if (typeof err === 'string') return err;
       if (err.message) return err.message;
-      try {
-        return JSON.stringify(err);
-      } catch (_) {
-        return String(err);
-      }
+      try { return JSON.stringify(err); } catch (_) { return String(err); }
     }
 
     function updateUIState(connected) {
@@ -184,23 +180,15 @@
         setToast('Nu ești conectat la ceas.');
         return;
       }
+      setToast('Trimit: ' + cmd + '...');
       try {
         const encoder = new TextEncoder();
         const data = encoder.encode(cmd);
-        if (configChar.writeValueWithoutResponse) {
-          await configChar.writeValueWithoutResponse(data);
-        } else {
-          await configChar.writeValue(data);
-        }
-        setToast('Salvat pe ceas: ' + cmd);
+        // Folosim EXCLUSIV writeValue (cu confirmare de la ESP32)
+        await configChar.writeValue(data);
+        setToast('Confirmat de ceas: ' + cmd);
       } catch (e) {
-        try {
-          const encoder = new TextEncoder();
-          await configChar.writeValue(encoder.encode(cmd));
-          setToast('Salvat pe ceas: ' + cmd);
-        } catch (err2) {
-          setToast('Eroare trimitere: ' + formatError(err2));
-        }
+        setToast('Eroare scriere [' + cmd + ']: ' + formatError(e));
       }
     }
 
@@ -236,11 +224,10 @@
         try {
           service = await server.getPrimaryService(SERVICE_UUID);
         } catch (svcErr) {
-          // Fallback pentru Bluefy: cautam in lista completa de servicii
           const services = await server.getPrimaryServices();
           service = services.find(s => s.uuid.toLowerCase() === SERVICE_UUID.toLowerCase());
           if (!service) {
-            throw new Error('Serviciul nu e in lista. Servicii gasite: ' + services.map(s => s.uuid).join(', '));
+            throw new Error('Serviciul nu e in lista. Gasite: ' + services.map(s => s.uuid).join(', '));
           }
         }
 
