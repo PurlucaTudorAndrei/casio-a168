@@ -66,6 +66,7 @@
     input[type="range"] { width: 100%; accent-color: var(--accent); }
     .toast {
       text-align: center; font-size: 12px; color: var(--muted); min-height: 16px;
+      word-break: break-word;
     }
   </style>
 </head>
@@ -163,6 +164,10 @@
       connectBtn.textContent = connected ? 'Deconectează' : 'Conectează-te la ceas';
     }
 
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
     async function sendCmd(cmd) {
       if (!configChar) {
         setToast('Nu ești conectat la ceas.');
@@ -205,25 +210,36 @@
           filters: [{ services: [SERVICE_UUID] }],
           optionalServices: [SERVICE_UUID]
         });
+
         bleDevice.addEventListener('gattserverdisconnected', () => {
           configChar = null;
           updateUIState(false);
           setToast('Ceas deconectat.');
         });
 
+        setToast('Mă conectez la GATT...');
         const server = await bleDevice.gatt.connect();
+        updateUIState(true);
+
+        // Pauza scurta pentru stabilizarea conexiunii pe Bluefy/iOS
+        await sleep(300);
+
+        setToast('Caut serviciul de configurare...');
         const service = await server.getPrimaryService(SERVICE_UUID);
         configChar = await service.getCharacteristic(CHAR_UUID);
 
-        // Citeste setarile curente salvate in ceas
-        const val = await configChar.readValue();
-        const dec = new TextDecoder().decode(val);
-        applyConfigString(dec);
-
-        updateUIState(true);
-        setToast('Sincronizat cu ceasul!');
+        // Citirea initiala e optionala: daca esueaza, tot putem trimite comenzi
+        try {
+          const val = await configChar.readValue();
+          const dec = new TextDecoder().decode(val);
+          applyConfigString(dec);
+          setToast('Sincronizat cu ceasul!');
+        } catch (readErr) {
+          setToast('Conectat! (Fără citire inițială: ' + readErr.message + ')');
+        }
       } catch (e) {
-        setToast('Conectare eșuată: ' + e.message);
+        updateUIState(false);
+        setToast('Eroare: ' + e.message);
       }
     });
 
